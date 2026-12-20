@@ -70,12 +70,14 @@ final class NumberToWords
      * Pass amounts as strings to avoid floating-point surprises. Floats are rounded to 2 decimals.
      *
      * @param bool $showZeroMinor When true, "12" becomes "on iki manat sıfır qəpik".
+     * @param bool $capitalize    When true, starts with a capital letter, as invoices and contracts do.
      */
     public static function money(
         string|int|float $amount,
         string $major = 'manat',
         string $minor = 'qəpik',
         bool $showZeroMinor = false,
+        bool $capitalize = false,
     ): string {
         [$negative, $whole, $cents] = self::parseAmount($amount);
 
@@ -84,7 +86,24 @@ final class NumberToWords
             $text .= ' ' . self::convert($cents) . ' ' . $minor;
         }
 
-        return ($negative ? self::MINUS . ' ' : '') . $text;
+        $text = ($negative ? self::MINUS . ' ' : '') . $text;
+
+        return $capitalize ? self::capitalizeFirst($text) : $text;
+    }
+
+    /**
+     * Makes the first letter a capital by Azerbaijani rules: "iki" -> "İki", not "Iki".
+     * Works without the mbstring extension: only letters that can start a number word need care.
+     */
+    public static function capitalizeFirst(string $text): string
+    {
+        foreach (['i' => 'İ', 'ı' => 'I', 'ə' => 'Ə', 'ü' => 'Ü', 'ö' => 'Ö', 'ç' => 'Ç', 'ş' => 'Ş', 'ğ' => 'Ğ'] as $small => $capital) {
+            if (str_starts_with($text, $small)) {
+                return $capital . substr($text, strlen($small));
+            }
+        }
+
+        return ucfirst($text);
     }
 
     /**

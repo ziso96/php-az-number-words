@@ -80,6 +80,16 @@ final class NumberToWordsTest extends TestCase
         self::assertSame('on dollar sıfır sent', NumberToWords::money('10', 'dollar', 'sent', true));
     }
 
+    public function testCapitalizeFollowsAzerbaijaniRules(): void
+    {
+        self::assertSame('İki manat', NumberToWords::money('2', capitalize: true));
+        self::assertSame('Üç manat', NumberToWords::money('3', capitalize: true));
+        self::assertSame('Mənfi üç manat', NumberToWords::money('-3', capitalize: true));
+        self::assertSame('iki manat', NumberToWords::money('2'));
+        self::assertSame('Əlli', NumberToWords::capitalizeFirst('əlli'));
+        self::assertSame('', NumberToWords::capitalizeFirst(''));
+    }
+
     public function testInvalidAmount(): void
     {
         $this->expectException(InvalidArgumentException::class);
