@@ -43,7 +43,7 @@ Scales up to *kvintilyon* cover the full 64-bit integer range.
 - **Pass strings** for exact results. Floats are rounded to 2 decimals, so `0.1 + 0.2` still gives `otuz qəpik`.
 - The third decimal is rounded half up: `"0.995"` becomes `bir manat`.
 - Major and minor units are configurable: `manat` / `qəpik` by default.
-- `capitalize: true` starts the text with a capital letter by Azerbaijani rules: `İki manat`, not `Iki manat` (on `main`, not in the 1.0.0 package yet).
+- `capitalize: true` starts the text with a capital letter by Azerbaijani rules: `İki manat`, not `Iki manat`.
 
 ## Tests
 
