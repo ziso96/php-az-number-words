@@ -2,12 +2,16 @@
 // Demo page: try the library in the browser. No Composer needed.
 declare(strict_types=1);
 
+require __DIR__ . '/src/Languages.php';
 require __DIR__ . '/src/NumberToWords.php';
 
 use Zulfu\AzNumberWords\NumberToWords;
 
 $input = trim((string) ($_GET['amount'] ?? '1 250,05'));
-$mode = ($_GET['mode'] ?? 'money') === 'number' ? 'number' : 'money';
+$languages = ['az' => 'Azərbaycanca', 'en' => 'English', 'ru' => 'Русский'];
+$modes = ['AZN' => 'AZN', 'USD' => 'USD', 'EUR' => 'EUR', 'GBP' => 'GBP', 'TRY' => 'TRY', 'RUB' => 'RUB', 'number' => 'Whole number'];
+$lang = is_string($_GET['lang'] ?? null) && isset($languages[$_GET['lang']]) ? $_GET['lang'] : 'az';
+$mode = is_string($_GET['mode'] ?? null) && isset($modes[$_GET['mode']]) ? $_GET['mode'] : 'AZN';
 $result = '';
 $error = '';
 
@@ -16,9 +20,9 @@ try {
         if (!preg_match('/^-?\d+$/', str_replace(' ', '', $input))) {
             throw new InvalidArgumentException('Enter a whole number.');
         }
-        $result = NumberToWords::convert((int) str_replace(' ', '', $input));
+        $result = NumberToWords::convert((int) str_replace(' ', '', $input), $lang);
     } else {
-        $result = NumberToWords::money($input);
+        $result = NumberToWords::money($input, lang: $lang, currency: $mode);
     }
 } catch (Throwable $e) {
     $error = $e->getMessage();
@@ -58,20 +62,26 @@ $h = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
 <div class="wrap">
   <p><a href="../">← All projects</a></p>
   <h1>az-number-words <span class="muted">(PHP)</span></h1>
-  <p class="muted">Spells numbers and money amounts out in Azerbaijani words.</p>
+  <p class="muted">Spells numbers and money amounts out in Azerbaijani, English or Russian words.</p>
 
   <form method="get">
     <div class="row">
       <input name="amount" value="<?= $h($input) ?>" aria-label="Number or amount" autofocus>
-      <select name="mode" aria-label="Rejim">
-        <option value="money" <?= $mode === 'money' ? 'selected' : '' ?>>Amount (manat)</option>
-        <option value="number" <?= $mode === 'number' ? 'selected' : '' ?>>Whole number</option>
+      <select name="lang" aria-label="Language">
+        <?php foreach ($languages as $value => $label): ?>
+          <option value="<?= $h($value) ?>" <?= $lang === $value ? 'selected' : '' ?>><?= $h($label) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <select name="mode" aria-label="What to write">
+        <?php foreach ($modes as $value => $label): ?>
+          <option value="<?= $h($value) ?>" <?= $mode === $value ? 'selected' : '' ?>><?= $h($label) ?></option>
+        <?php endforeach; ?>
       </select>
       <button type="submit">Convert</button>
     </div>
     <div class="ex">
       <?php foreach ($examples as $ex): ?>
-        <a href="?amount=<?= $h(rawurlencode($ex)) ?>&mode=money"><?= $h($ex) ?></a>
+        <a href="?amount=<?= $h(rawurlencode($ex)) ?>&lang=<?= $lang ?>&mode=<?= $mode === 'number' ? 'AZN' : $mode ?>"><?= $h($ex) ?></a>
       <?php endforeach; ?>
     </div>
   </form>
@@ -83,8 +93,8 @@ $h = fn(string $s): string => htmlspecialchars($s, ENT_QUOTES, 'UTF-8');
       <p class="result"><?= $h($result) ?></p>
     <?php endif; ?>
     <pre><?= $h($mode === 'number'
-        ? "NumberToWords::convert({$input});"
-        : "NumberToWords::money('{$input}');") ?></pre>
+        ? "NumberToWords::convert({$input}, '{$lang}');"
+        : "NumberToWords::money('{$input}', lang: '{$lang}', currency: '{$mode}');") ?></pre>
   </div>
 </div>
 </body>

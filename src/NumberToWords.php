@@ -7,58 +7,53 @@ namespace Zulfu\AzNumberWords;
 use InvalidArgumentException;
 
 /**
- * Converts numbers and money amounts to Azerbaijani words.
+ * Converts numbers and money amounts to words in Azerbaijani, English and Russian.
  *
- *   NumberToWords::convert(1250);      // "min iki yüz əlli"
- *   NumberToWords::money('12.50');     // "on iki manat əlli qəpik"
+ *   NumberToWords::convert(1250);                               // "min iki yüz əlli"
+ *   NumberToWords::convert(1250, 'ru');                         // "одна тысяча двести пятьдесят"
+ *   NumberToWords::money('12.50');                              // "on iki manat əlli qəpik"
+ *   NumberToWords::money('12.50', lang: 'en', currency: 'USD'); // "twelve dollars and fifty cents"
  */
 final class NumberToWords
 {
-    private const ONES = ['', 'bir', 'iki', 'üç', 'dörd', 'beş', 'altı', 'yeddi', 'səkkiz', 'doqquz'];
-    private const TENS = ['', 'on', 'iyirmi', 'otuz', 'qırx', 'əlli', 'altmış', 'yetmiş', 'səksən', 'doxsan'];
-
-    /** Scale words from largest to smallest, keyed by power of 1000. */
-    private const SCALES = [
-        6 => 'kvintilyon',
-        5 => 'kvadrilyon',
-        4 => 'trilyon',
-        3 => 'milyard',
-        2 => 'milyon',
-        1 => 'min',
-    ];
-
     public const ZERO = 'sıfır';
     public const MINUS = 'mənfi';
 
     /**
      * Converts an integer to words. Works for the full 64-bit range except PHP_INT_MIN.
+     *
+     * @param string $lang   "az", "en" or "ru".
+     * @param string $gender Russian only: "m" (один), "f" (одна) or "n" (одно).
      */
-    public static function convert(int $number): string
+    public static function convert(int $number, string $lang = 'az', string $gender = 'm'): string
     {
+        if (!isset(Languages::TEXT[$lang])) {
+            throw new InvalidArgumentException("Unknown language: {$lang}");
+        }
+        if (!in_array($gender, ['m', 'f', 'n'], true)) {
+            throw new InvalidArgumentException("Unknown gender: {$gender}");
+        }
         if ($number === PHP_INT_MIN) {
             throw new InvalidArgumentException('PHP_INT_MIN is not supported.');
         }
         if ($number === 0) {
-            return self::ZERO;
+            return Languages::TEXT[$lang]['zero'];
         }
         if ($number < 0) {
-            return self::MINUS . ' ' . self::convert(-$number);
+            return Languages::TEXT[$lang]['minus'] . ' ' . self::convert(-$number, $lang, $gender);
         }
 
         $words = [];
-        foreach (self::SCALES as $power => $scaleWord) {
+        for ($power = 6; $power > 0; $power--) {
             $unit = 1000 ** $power;
             $chunk = intdiv($number, $unit);
             if ($chunk > 0) {
-                // Azerbaijani says "min", not "bir min"; larger scales keep "bir".
-                $words[] = ($power === 1 && $chunk === 1)
-                    ? $scaleWord
-                    : self::belowThousand($chunk) . ' ' . $scaleWord;
+                $words[] = Languages::scale($chunk, $power, $lang);
                 $number %= $unit;
             }
         }
         if ($number > 0) {
-            $words[] = self::belowThousand($number);
+            $words[] = Languages::belowThousand($number, $lang, $gender);
         }
 
         return implode(' ', $words);
@@ -69,34 +64,68 @@ final class NumberToWords
      *
      * Pass amounts as strings to avoid floating-point surprises. Floats are rounded to 2 decimals.
      *
-     * @param bool $showZeroMinor When true, "12" becomes "on iki manat sıfır qəpik".
-     * @param bool $capitalize    When true, starts with a capital letter, as invoices and contracts do.
+     * @param string|null $major         Your own major unit. Replaces the one from $currency.
+     * @param string|null $minor         Your own minor unit. Replaces the one from $currency.
+     * @param bool        $showZeroMinor When true, "12" becomes "on iki manat sıfır qəpik".
+     * @param bool        $capitalize    When true, starts with a capital letter, as invoices and contracts do.
+     * @param string      $lang          "az", "en" or "ru".
+     * @param string      $currency      AZN, USD, EUR, GBP, TRY or RUB.
      */
     public static function money(
         string|int|float $amount,
-        string $major = 'manat',
-        string $minor = 'qəpik',
+        ?string $major = null,
+        ?string $minor = null,
         bool $showZeroMinor = false,
         bool $capitalize = false,
+        string $lang = 'az',
+        string $currency = 'AZN',
     ): string {
+        if (!isset(Languages::TEXT[$lang])) {
+            throw new InvalidArgumentException("Unknown language: {$lang}");
+        }
+        $units = Languages::CURRENCIES[$lang][$currency] ?? throw new InvalidArgumentException("Unknown currency: {$currency}");
+        [$majorForms, $minorForms, $majorGender, $minorGender] = $units;
+        if ($major !== null) {
+            [$majorForms, $majorGender] = [[$major], 'm'];
+        }
+        if ($minor !== null) {
+            [$minorForms, $minorGender] = [[$minor], 'm'];
+        }
         [$negative, $whole, $cents] = self::parseAmount($amount);
 
-        $text = self::convert($whole) . ' ' . $major;
+        $text = self::withUnit($whole, $majorForms, $lang, $majorGender);
         if ($cents > 0 || $showZeroMinor) {
-            $text .= ' ' . self::convert($cents) . ' ' . $minor;
+            $text .= Languages::TEXT[$lang]['and'] . self::withUnit($cents, $minorForms, $lang, $minorGender);
+        }
+        if ($negative) {
+            $text = Languages::TEXT[$lang]['minus'] . ' ' . $text;
         }
 
-        $text = ($negative ? self::MINUS . ' ' : '') . $text;
+        return $capitalize ? self::capitalizeFirst($text, $lang) : $text;
+    }
 
-        return $capitalize ? self::capitalizeFirst($text) : $text;
+    /** @param list<string> $forms */
+    private static function withUnit(int $number, array $forms, string $lang, string $gender): string
+    {
+        return self::convert($number, $lang, $gender) . ' ' . $forms[min(Languages::form($number, $lang), count($forms) - 1)];
     }
 
     /**
      * Makes the first letter a capital by Azerbaijani rules: "iki" -> "İki", not "Iki".
      * Works without the mbstring extension: only letters that can start a number word need care.
      */
-    public static function capitalizeFirst(string $text): string
+    public static function capitalizeFirst(string $text, string $lang = 'az'): string
     {
+        if ($lang !== 'az' && str_starts_with($text, 'i')) {
+            return ucfirst($text);
+        }
+        // Russian letters: а-п and р-я are two neighbouring blocks in UTF-8.
+        if (preg_match('/^\xD0[\xB0-\xBF]/', $text)) {
+            return "\xD0" . chr(ord($text[1]) - 0x20) . substr($text, 2);
+        }
+        if (preg_match('/^\xD1[\x80-\x8F]/', $text)) {
+            return "\xD0" . chr(ord($text[1]) + 0x20) . substr($text, 2);
+        }
         foreach (['i' => 'İ', 'ı' => 'I', 'ə' => 'Ə', 'ü' => 'Ü', 'ö' => 'Ö', 'ç' => 'Ç', 'ş' => 'Ş', 'ğ' => 'Ğ'] as $small => $capital) {
             if (str_starts_with($text, $small)) {
                 return $capital . substr($text, strlen($small));
@@ -149,24 +178,5 @@ final class NumberToWords
         }
 
         return [$m[1] === '-' && ($wholeInt > 0 || $cents > 0), $wholeInt, $cents];
-    }
-
-    private static function belowThousand(int $n): string
-    {
-        $words = [];
-        $hundreds = intdiv($n, 100);
-        if ($hundreds > 0) {
-            // "yüz", not "bir yüz".
-            $words[] = $hundreds === 1 ? 'yüz' : self::ONES[$hundreds] . ' yüz';
-        }
-        $rest = $n % 100;
-        if ($rest >= 10) {
-            $words[] = self::TENS[intdiv($rest, 10)];
-        }
-        if ($rest % 10 > 0) {
-            $words[] = self::ONES[$rest % 10];
-        }
-
-        return implode(' ', $words);
     }
 }
